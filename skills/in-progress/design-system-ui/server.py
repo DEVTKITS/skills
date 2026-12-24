@@ -45,6 +45,7 @@ STATIC_FILES = {
     "designbot.js", "designbot.css", "svgkit-safe.js",
     # aus Open Design übernommene Fähigkeiten
     "artifacts.js", "artifacts.css", "systems.js", "systems.css",
+    "buildstudio.js", "buildstudio.css", "glfx.js",
 }
 MEDIA_DIR = ROOT / "data" / "media"
 MEDIA_NAME = __import__("re").compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(mp4|webm|svg|png|mp3)$")
@@ -824,7 +825,7 @@ PARAM_SUGGESTIONS = {
 #   (status, bytes, ctype) -> rohe Antwort (z. B. SVG, MP4)
 # So schreibt jede Fähigkeit nur in ihre eigene Datei; server.py bleibt klein.
 PLUGIN_NAMES = ["svgapi", "botapi", "controlapi", "videoapi",
-                "systemsapi", "artifactsapi", "critiqueapi", "runtimesapi"]
+                "systemsapi", "artifactsapi", "critiqueapi", "runtimesapi", "buildapi"]
 PLUGINS: dict[str, dict] = {}
 PLUGIN_ROUTES: dict[str, object] = {}
 

@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="designbot.css">
     <link rel="stylesheet" href="artifacts.css">
     <link rel="stylesheet" href="systems.css">
+    <link rel="stylesheet" href="buildstudio.css">
 </head>
 <body>
     <!-- Roter Monitorrand, sichtbar solange eine KI arbeitet -->
@@ -51,6 +52,7 @@
             <li><button class="drawer-item" data-view="chat"><span>💬</span> Chat &amp; Canvas</button></li>
             <li><button class="drawer-item" data-view="studio"><span>🎙️</span> Content Studio</button></li>
             <li><button class="drawer-item" data-view="svg"><span>🧬</span> SVG Studio</button></li>
+            <li><button class="drawer-item" data-view="build"><span>🎬</span> Video nachbauen</button></li>
             <li><button class="drawer-item" data-view="templates"><span>🖼️</span> Vorlagen &amp; Artefakte</button></li>
             <li><button class="drawer-item" data-view="systems"><span>📐</span> Design-Systeme</button></li>
             <li><button class="drawer-item" data-view="skills"><span>🧠</span> Skill Builder</button></li>
@@ -498,6 +500,9 @@
         <!-- ═══════════ VIEW: SVG STUDIO (von svgstudio.js befüllt) ═══════════ -->
         <main class="app-main single view hidden" id="view-svg"></main>
 
+        <!-- ═══════════ VIEW: VIDEO NACHBAUEN (von buildstudio.js befüllt) ═══════════ -->
+        <main class="app-main single view hidden" id="view-build"></main>
+
         <!-- ═══════════ VIEW: VORLAGEN & ARTEFAKTE (von artifacts.js befüllt) ═══════════ -->
         <main class="app-main single view hidden" id="view-templates"></main>
 
@@ -554,5 +559,7 @@
     <script src="designbot.js"></script>
     <script src="artifacts.js"></script>
     <script src="systems.js"></script>
+    <script src="glfx.js"></script>
+    <script src="buildstudio.js"></script>
 </body>
 </html>

@@ -18,4 +18,4 @@
 .ss-msg{font-size:var(--font-size-sm);margin-top:var(--space-sm);min-height:1.4em}
 .ss-err{color:var(--red)}
 .ss-lib{list-style:none;padding:0;margin:var(--space-sm) 0 0;font-size:var(--font-size-sm)}
-.ss-lib li{padding:4px 0;cursor:pointer;color:var(--accent)}
+.ss-lib li{padding:4px 0;cursor:pointer;color:var(--text)}

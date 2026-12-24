@@ -107,6 +107,20 @@ curl -X POST http://localhost:8000/api/workflow/execute \
   -H 'Content-Type: application/json' -d @examples/text-classifier.json
 ```
 
+## Video nachbauen
+
+Menü → **🎬 Video nachbauen**: YouTube-Link (braucht `pip install yt-dlp`) oder eingefügte Abschrift,
+dazu dein Wunsch und ein Stil → prüfbare Bauanleitung → mit einem Modell eine HTML-Seite in
+abgeschotteter Vorschau. Standbilder aus dem Video werden noch nicht ausgewertet.
+
+```bash
+./fetch-designs.sh                                        # 134 Stile (awesome-design-md, MIT) nach data/designs/
+BUILD_BASE_URL=http://127.0.0.1:8080/v1 ./start.sh        # z. B. Strata; ohne Angabe wird Ollama versucht
+```
+
+Optional: `BUILD_MODEL`, `BUILD_API_KEY`, `BUILD_TIMEOUT`. Die Stil-Dateien beschreiben fremde Marken:
+nur als Anmutung nutzen, keine Namen oder Logos übernehmen.
+
 ## The agent loop (from `/llms.txt`)
 
 1. `GET /api/patterns` — list starter templates.

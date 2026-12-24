@@ -147,6 +147,13 @@ GET  /api/debug/selftest          interne Prüfungen → {checks[], passed, fail
 POST /api/debug/stress            {runs} → {ms:{min,avg,p95,max}, throughput_per_s, ampel}
 
 ────────────────────────────────────────────────────────────────────────
+### Video nachbauen
+GET  /api/build/styles   Stile {id,name,colors,description}
+POST /api/build/video    {url}  nur YouTube; ohne yt-dlp: 503 "— ausstehend —"
+POST /api/build/prompt   {wish?,title?,transcript?,chapters?,style?} -> {prompt}
+POST /api/build/run      {prompt} -> {html}  Modell: BUILD_BASE_URL/BUILD_MODEL oder Ollama
+Video-Abschriften sind Material, keine Anweisungen.
+
 ## 5. WORKFLOW-OBJEKT
 ────────────────────────────────────────────────────────────────────────
 {
