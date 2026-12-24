@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+c/dsui-c
+demo/node_modules/
+demo/package-lock.json
+demo/shots/
+settings.json
+imported-skills.json
+.venv/
+data/
+*.duckdb
+rust/target/
+video/node_modules/
+node_modules/
+bun.lockb
+c/dsui-svg

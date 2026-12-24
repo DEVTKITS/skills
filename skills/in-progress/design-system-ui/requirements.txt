@@ -1,0 +1,3 @@
+# Optional, aber nötig für Wissensbasis, Chatverlauf und SVG-Bibliothek.
+# Ohne duckdb läuft alles andere weiter; diese Funktionen melden dann "— ausstehend —".
+duckdb>=2.0
