@@ -240,7 +240,7 @@ for (const t of THEMES) {
   ok(v.theme === t, `Knopf ${t} setzt data-theme`, v.theme);
   ok(v.stored === t, `Knopf ${t} speichert localStorage['dkz-theme']`, v.stored);
   ok(v.active.length === 1 && v.active[0] === t, `Knopf ${t} ist als einziger aktiv`, v.active.join(','));
-  ok(norm(v.accent) === EXPECT[t].accent.replace('#', '#'), `${t}: --accent = ${EXPECT[t].accent}`, v.accent);
+  ok(norm(v.accent) === norm(EXPECT[t].accent), `${t}: --accent = ${EXPECT[t].accent}`, v.accent);
   const bgHex = hex((await page.evaluate((c) => { const s = document.createElement('i'); s.style.color = c; document.body.appendChild(s); const x = getComputedStyle(s).color; s.remove(); return x.match(/[\d.]+/g).slice(0, 3).map(Number); }, v.bg)));
   ok(bgHex === EXPECT[t].bg, `${t}: --bg = ${EXPECT[t].bg}`, v.bg);
   if (t === 'light') { ok(norm(v.text) === '#0e0e10' && norm(v.card) === '#ffffff', 'light: --text #0e0e10, --bg-card #ffffff', `${v.text} ${v.card}`); ok(norm(v.border) === norm('1px solid rgba(0,0,0,.08)'), 'light: Border 1px solid rgba(0,0,0,.08)', v.border); }
