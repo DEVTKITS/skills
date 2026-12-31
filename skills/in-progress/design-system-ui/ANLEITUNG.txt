@@ -1,0 +1,33 @@
+DESIGN SYSTEM UI — lokal starten
+
+Du brauchst nur Python 3.10 oder neuer (https://www.python.org/downloads/,
+unter Windows beim Installieren "Add python.exe to PATH" ankreuzen).
+
+STARTEN
+  Windows:       Doppelklick auf start.bat
+  macOS, Linux:  python3 start.py
+Der Browser öffnet sich von selbst. Beenden: Strg+C im schwarzen Fenster.
+
+OHNE KI
+  Menü -> Seite bauen -> Vorlage und Stil wählen -> "Sofort bauen (ohne KI)".
+  Eigene Inhalte so eintragen:
+    # Mein Titel
+    Ein Satz zur Einleitung.
+    - Umsatz: 120
+    - Besuche: 340
+  Ebenfalls ohne KI: SVG Studio, Workflow Builder, Design-Systeme, Vorlagen und
+  der Assistent mit Antworten aus der eingebauten Wissensbasis.
+
+MIT KI (freiwillig)
+  Läuft Ollama, LM Studio, Strata oder llama.cpp, findet die App es selbst;
+  das Modell wählst du auf derselben Seite. Andere Adresse:
+    BUILD_BASE_URL=http://rechner:port/v1   (dazu BUILD_MODEL, BUILD_API_KEY)
+  Nur mit KI: ein Video inhaltlich verstehen, freie Wünsche, "Ändern".
+
+INTERNET
+  Beim ersten Start werden DuckDB und yt-dlp geladen. Ganz ohne:
+  python start.py --offline. Dann fehlen nur Chatverlauf, SVG-Bibliothek und YouTube.
+
+HANDY ODER FERNSEHER
+  python start.py --lan, dann http://<IP-deines-Rechners>:8000 aufrufen.
+  Es gibt keine Anmeldung: Im WLAN kann dann jeder die App bedienen.
