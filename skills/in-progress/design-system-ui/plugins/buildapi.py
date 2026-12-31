@@ -4,7 +4,7 @@ Routen:
   GET  /api/build/styles   Stil-Auswahl: eigene DkZ-Themes + geladene DESIGN.md (./fetch-designs.sh)
   POST /api/build/video    {url} -> Titel, Kapitel, Abschrift (braucht yt-dlp)
   POST /api/build/prompt   {title, transcript, chapters, wish, style} -> {prompt}
-  POST /api/build/run      {prompt} -> {html} (braucht ein OpenAI-kompatibles Modell)
+  POST /api/build/run      {prompt, html?, change?} -> {html} (mit change: nachbessern; braucht ein OpenAI-kompatibles Modell)
 
 Modell: BUILD_BASE_URL (z. B. Strata http://127.0.0.1:8080/v1) + BUILD_MODEL,
 sonst das lokale Ollama (OLLAMA_URL). Ohne Modell: ehrlich „— ausstehend —".
@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.error
 import urllib.request
@@ -27,7 +28,7 @@ import svgkit
 ROOT = Path(__file__).resolve().parent.parent
 PENDING = "— ausstehend —"
 MAX_TRANSCRIPT = 12000      # kleine lokale Modelle haben wenig Kontext
-MAX_PROMPT = 40000
+MAX_PROMPT = 200000
 VIDEO_ID = re.compile(
     r"^(?:https?://)?(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[^#\s]*&)?v=|shorts/|live/|embed/)"
     r"|youtu\.be/)([A-Za-z0-9_-]{11})(?:[?&#/]\S*)?$")
@@ -113,37 +114,69 @@ def vtt_text(raw: str) -> str:
     return " ".join(out)
 
 
+def _ytdlp() -> str | None:
+    """yt-dlp aus der eigenen Umgebung (./setup.sh), sonst aus dem PATH."""
+    name = os.environ.get("DKZ_YTDLP", "yt-dlp")
+    return shutil.which(name, path=os.path.dirname(sys.executable)) or shutil.which(name)
+
+
+def _pick_subs(info: dict) -> tuple[str, str]:
+    """Genau eine Spur: von Hand erstellte zuerst, sonst die automatische im Original.
+
+    Maschinell übersetzte Spuren meiden: YouTube beantwortet sie schnell mit HTTP 429.
+    """
+    manual = [k for k in (info.get("subtitles") or {}) if k != "live_chat"]
+    auto = [k for k in (info.get("automatic_captions") or {}) if k.endswith("-orig")]
+    spoken = str(info.get("language") or "").split("-")[0]
+    for want in ("de", spoken, "en"):
+        for k in manual:
+            if want and k.split("-")[0] == want:
+                return "--write-subs", k
+    if manual:
+        return "--write-subs", manual[0]
+    auto.sort(key=lambda k: k.split("-")[0] != spoken)
+    return ("--write-auto-subs", auto[0]) if auto else ("", "")
+
+
 def video(ctx):
     payload = ctx.get("payload") or {}
     m = VIDEO_ID.match(_clean(payload.get("url"), 300))
     if not m:
         return 400, {"ok": False, "error": "Bitte einen YouTube-Videolink angeben", "field": "url"}
-    exe = shutil.which(os.environ.get("DKZ_YTDLP", "yt-dlp"))
+    exe = _ytdlp()
     if not exe:
-        return _pending("yt-dlp", "pip install yt-dlp — oder die Abschrift unten selbst einfügen")
+        return _pending("yt-dlp", "./setup.sh ausführen — oder die Abschrift unten selbst einfügen")
     url = "https://www.youtube.com/watch?v=" + m.group(1)   # nur die geprüfte ID geht weiter
+    base = [exe, "--ignore-config", "--no-playlist", "--skip-download", "--ignore-no-formats-error"]
+    text = ""
     with tempfile.TemporaryDirectory() as tmp:
-        cmd = [exe, "--ignore-config", "--no-playlist", "--skip-download", "--no-simulate",
-               "--dump-single-json", "--write-subs", "--write-auto-subs",
-               "--sub-langs", "de,de-orig,en,en-orig", "--sub-format", "vtt",
-               "-o", os.path.join(tmp, "v.%(ext)s"), "--", url]
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=90, cwd=tmp)
-        except (OSError, subprocess.TimeoutExpired) as exc:
+            res = subprocess.run([*base, "--dump-single-json", "--", url],
+                                 capture_output=True, text=True, timeout=90, cwd=tmp)
+            info = json.loads(res.stdout or "null")
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
             return 502, {"ok": False, "error": f"yt-dlp: {type(exc).__name__}"}
-        try:
-            info = json.loads(res.stdout)
-        except ValueError:
-            last = (res.stderr.strip().splitlines() or ["keine Ausgabe"])[-1]
-            return 502, {"ok": False, "error": "Video nicht lesbar: " + last[:300]}
-        subs = sorted(glob.glob(os.path.join(tmp, "*.vtt")),
-                      key=lambda p: (".de" not in os.path.basename(p), p))
-        text = vtt_text(Path(subs[0]).read_text(encoding="utf-8", errors="replace")) if subs else ""
+        if not isinstance(info, dict):
+            errors = [x for x in res.stderr.splitlines() if x.startswith("ERROR")] or ["keine Ausgabe"]
+            return 502, {"ok": False, "error": "Video nicht lesbar: " + errors[-1][:300],
+                         "hint": "Abschrift unten selbst einfügen"}
+        flag, lang = _pick_subs(info)
+        if lang:
+            Path(tmp, "info.json").write_text(json.dumps(info), encoding="utf-8")
+            try:        # scheitern die Untertitel, bleiben Titel und Kapitel erhalten
+                subprocess.run([*base, flag, "--sub-langs", lang, "--sub-format", "vtt",
+                                "-o", os.path.join(tmp, "v.%(ext)s"),
+                                "--load-info-json", os.path.join(tmp, "info.json")],
+                               capture_output=True, timeout=60, cwd=tmp)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            for path in glob.glob(os.path.join(tmp, "*.vtt"))[:1]:
+                text = vtt_text(Path(path).read_text(encoding="utf-8", errors="replace"))
     return {"ok": True, "id": m.group(1), "url": url, "title": _clean(info.get("title"), 300),
             "duration": info.get("duration"), "description": _clean(info.get("description"), 2000),
             "chapters": [_clean(c.get("title"), 120) for c in (info.get("chapters") or [])][:40],
             "transcript": text[:MAX_TRANSCRIPT], "truncated": len(text) > MAX_TRANSCRIPT,
-            "note": "" if text else "Keine Untertitel gefunden — Abschrift selbst einfügen."}
+            "note": "" if text else "Keine Untertitel erhalten — Abschrift selbst einfügen."}
 
 
 # ── Bauanleitung ─────────────────────────────────────────────────────────
@@ -213,15 +246,23 @@ def _endpoint() -> tuple[str, str] | None:
 
 
 def extract_html(answer: str) -> str:
-    m = re.search(r"```(?:html)?\s*\n(.*?)```", answer, re.S | re.I)
+    answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.S)   # Denkmodelle
+    m = re.search(r"```(?:html)?\s*\n(.*?)(?:\n```|\Z)", answer, re.S | re.I)
     body = (m.group(1) if m else answer).strip()
     return body if re.search(r"<(!doctype|html|body|div|main|canvas|svg)\b", body, re.I) else ""
 
 
 def run(ctx):
-    text = _clean((ctx.get("payload") or {}).get("prompt"), MAX_PROMPT)
+    data = ctx.get("payload") or {}
+    text = str(data.get("prompt") or "").strip()
     if not text:
         return 400, {"ok": False, "error": "prompt fehlt", "field": "prompt"}
+    html, change = str(data.get("html") or ""), str(data.get("change") or "").strip()
+    if html and change:     # Nachbessern: Auftrag + bisheriger Stand + Änderungswunsch
+        text += ("\n\n# Bisheriger Stand\n```html\n" + html + "\n```\n\n# Änderung\n" + change
+                 + "\n\nÄndere nur das und gib die vollständige HTML-Datei aus.")
+    if len(text) > MAX_PROMPT:      # nie still kürzen
+        return 413, {"ok": False, "error": "Auftrag zu lang", "field": "prompt"}
     target = _endpoint()
     if not target:
         return _pending("Modell", "Strata oder Ollama starten, z. B. "
@@ -235,13 +276,14 @@ def run(ctx):
          "messages": [{"role": "user", "content": text}]}).encode())
     try:
         with urllib.request.urlopen(req, timeout=float(os.environ.get("BUILD_TIMEOUT", "600"))) as r:
-            answer = json.loads(r.read(4_000_000))["choices"][0]["message"]["content"]
+            choice = json.loads(r.read(4_000_000))["choices"][0]
+            answer = choice["message"]["content"]
     except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         return 502, {"ok": False, "error": f"Modell antwortet nicht: {type(exc).__name__}"}
     html = extract_html(str(answer or ""))
     if not html:
         return 502, {"ok": False, "error": "Das Modell hat keine HTML-Datei geliefert"}
-    return {"ok": True, "html": html, "model": model}
+    return {"ok": True, "html": html, "model": model, "truncated": choice.get("finish_reason") == "length"}
 
 
 ROUTES = {
@@ -253,5 +295,5 @@ ROUTES = {
 
 
 def STATUS():  # noqa: N802 — Name vom Plug-in-Vertrag vorgegeben
-    return {"yt_dlp": bool(shutil.which(os.environ.get("DKZ_YTDLP", "yt-dlp"))),
+    return {"yt_dlp": bool(_ytdlp()),
             "styles": len(_styles())}

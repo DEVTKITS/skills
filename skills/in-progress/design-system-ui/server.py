@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import ipaddress
 import mimetypes
 import os
 import sys
@@ -44,7 +45,7 @@ STATIC_FILES = {
     "dkz.css", "dkz.js", "svgkit.js", "svgstudio.js", "svgstudio.css",
     "designbot.js", "designbot.css", "svgkit-safe.js",
     # aus Open Design übernommene Fähigkeiten
-    "artifacts.js", "artifacts.css", "systems.js", "systems.css",
+    "artifacts.js", "systems.js",
     "buildstudio.js", "buildstudio.css", "glfx.js",
 }
 MEDIA_DIR = ROOT / "data" / "media"
@@ -885,9 +886,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
         self.body_written = True
         if self.command != "HEAD":
@@ -983,10 +981,34 @@ class Handler(BaseHTTPRequestHandler):
             ctype = "text/plain; charset=utf-8"
         self._send(200, path.read_bytes(), ctype)
 
+    def _foreign(self) -> bool:
+        """Fremde Websites im Browser abweisen (CSRF, DNS-Rebinding).
+
+        Host muss localhost, eine IP-Adresse oder in DKZ_HOSTS (Komma-Liste) sein;
+        ein mitgeschickter Origin muss dazu passen. Programme ohne Origin
+        (curl, Agenten, Go-/Rust-Client) sind nicht betroffen.
+        """
+        host = self.headers.get("Host", "")
+        name = (urlparse("//" + host).hostname or "").lower()
+        allowed = {h.strip().lower() for h in os.environ.get("DKZ_HOSTS", "").split(",")}
+        try:
+            known = not host or name == "localhost" or name in allowed or bool(ipaddress.ip_address(name))
+        except ValueError:
+            known = False
+        origin = self.headers.get("Origin")
+        if known and (origin is None or urlparse(origin).netloc.lower() == host.lower()):
+            return False
+        self.close_connection = True
+        self._json({"ok": False, "error": "Zugriff von fremder Website abgelehnt",
+                    "hint": "Eigener Hostname? DKZ_HOSTS=name setzen"}, 403)
+        return True
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         self._send(204, b"", "text/plain")
 
     def do_GET(self) -> None:  # noqa: N802
+        if self._foreign():
+            return
         path = urlparse(self.path).path
         if path in ("/", "/index.html"):
             self._serve_static("index.html")
@@ -1068,6 +1090,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "not found", "path": path}, 404)
 
     def do_POST(self) -> None:  # noqa: N802
+        if self._foreign():
+            return
         path = urlparse(self.path).path
         payload = self._read_json()
         if path == "/api/workflow/execute":
@@ -1151,7 +1175,7 @@ def main() -> None:
     global CURRENT_PORT
     port = int(os.environ.get("PORT", "8000"))
     CURRENT_PORT = port
-    host = os.environ.get("HOST", "0.0.0.0")
+    host = os.environ.get("HOST", "127.0.0.1")   # Handy/TV im WLAN: HOST=0.0.0.0
     load_plugins()
     loaded = [n for n, p in PLUGINS.items() if p["loaded"]]
     log.info("Plug-ins geladen: %s", ", ".join(loaded) or "keine")

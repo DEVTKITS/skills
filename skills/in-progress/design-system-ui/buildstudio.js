@@ -1,7 +1,7 @@
 /* „Video nachbauen": Link -> Abschrift -> Wunsch + Stil -> Bauanleitung -> Seite. window.BuildStudio = {show} */
 (function () {
   'use strict';
-  var root, ui = {}, video = {}, styles = [], html = '', stop = null;
+  var root, ui = {}, video = {}, styles = [], html = '', before = '', want = '', stop = null;
 
   function el(t, a, kids) {
     var e = document.createElement(t), k;
@@ -70,17 +70,26 @@
   }
   function show() {
     ui.frame.srcdoc = wrap(html);
-    ui.frame.hidden = ui.save.hidden = false;
+    ui.frame.hidden = ui.save.hidden = ui.more.hidden = false;
+    ui.undo.disabled = !before;
   }
-  function build() {
+  function build(change) {
     if (!ui.prompt.value.trim()) { say('Zuerst die Bauanleitung erstellen.', true); return; }
     say('Das Modell baut … das kann lokal einige Minuten dauern.');
-    return api('/api/build/run', { prompt: ui.prompt.value }).then(function (j) {
+    return api('/api/build/run', { prompt: ui.prompt.value, html: change ? html : '', change: change }).then(function (j) {
       if (!j.ok) return fail(j);
+      before = html;
       html = j.html;
       show();
-      say('Gebaut mit ' + j.model + '. Die Vorschau läuft abgeschottet.');
+      if (change) ui.change.value = '';
+      say(j.truncated ? 'Das Modell hat mittendrin aufgehört, die Seite ist unvollständig. Größeren Kontext einstellen.'
+        : 'Gebaut mit ' + j.model + '. Die Vorschau läuft abgeschottet.', j.truncated);
     });
+  }
+  function improve() {
+    var c = ui.change.value.trim();
+    if (!c) { say('Was soll anders werden?', true); return; }
+    return build(c);
   }
   function download() {
     var a = el('a', { href: URL.createObjectURL(new Blob([wrap(html)], { type: 'text/html' })), download: 'nachbau.html' });
@@ -105,6 +114,11 @@
     ui.frame = el('iframe', { sandbox: 'allow-scripts', title: 'Gebaute Seite', hidden: '' });
     ui.save = button('bs-save', 'HTML speichern', download);
     ui.save.hidden = true;
+    ui.change = el('textarea', { rows: 2, placeholder: 'z. B. Knöpfe größer, Tabelle nach oben' });
+    ui.undo = el('button', { type: 'button', id: 'bs-undo', text: 'Vorige Fassung' });
+    ui.undo.onclick = function () { var h = html; html = before; before = h; show(); };
+    ui.more = el('div', { hidden: '' }, [labelled('bs-change', 'Was soll anders werden?', ui.change),
+      button('bs-improve', 'Ändern', improve), ui.undo]);
     root.appendChild(el('div', { class: 'bs' }, [
       el('section', { class: 'bs-p' }, [
         el('h2', { text: '1 · Video' }), labelled('bs-url', 'YouTube-Link', ui.url), button('bs-load', 'Video lesen', loadVideo),
@@ -116,19 +130,26 @@
       ]),
       el('section', { class: 'bs-p' }, [
         el('h2', { text: 'Bauanleitung' }), labelled('bs-prompt', 'Zum Prüfen und Ändern', ui.prompt),
-        button('bs-build', 'Jetzt bauen', build), ui.save, ui.msg, ui.frame
+        button('bs-build', 'Jetzt bauen', function () { return build(''); }), ui.save, ui.msg, ui.frame, ui.more
       ])
     ]));
     api('/api/build/styles').then(function (j) {
       if (!j.ok) return fail(j);
       styles = j.styles;
       styles.forEach(function (s) { ui.style.appendChild(el('option', { value: s.id, text: s.name })); });
+      if (want) ui.style.value = want;
       preview();
       if (j.hint) say(j.hint);
     });
   }
 
+  window.BuildKit = { el: el, api: api };
   window.BuildStudio = {
+    use: function (o) {     // aus Vorlagen und Design-Systemen; Stile laden evtl. noch
+      if (o.wish) ui.wish.value = o.wish;
+      if (o.style) { want = ui.style.value = o.style; if (styles.length) preview(); }
+      say('Übernommen. Weiter mit „Bauanleitung erstellen“.');
+    },
     show: function () {
       var target = document.getElementById('view-build');
       if (!root) { root = target; init(); }

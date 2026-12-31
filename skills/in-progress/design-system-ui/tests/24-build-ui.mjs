@@ -28,6 +28,27 @@ ok(await p.frameLocator('#view-build iframe').locator('#t').textContent() === 'l
 ok(await p.title() !== 'HACK', 'elternfenster geschützt');
 ok(await p.frameLocator('#view-build iframe').locator('#dkzfx').count() === 1, 'effekt eingesetzt');
 ok(await p.locator('#bs-save').isVisible(), 'speichern sichtbar');
+// Nachbessern und zurück
+let sent; await p.unroute('**/api/build/run');
+await p.route('**/api/build/run', r => { sent = r.request().postDataJSON(); r.fulfill({ json: { ok: true, html: '<h1 id=t>neu</h1>', model: 'attrappe' } }); });
+await p.fill('#bs-change', 'größer'); await p.click('#bs-improve'); await p.waitForTimeout(500);
+ok(sent.change === 'größer' && sent.html.includes('läuft'), 'änderung schickt bisherigen stand');
+ok(await p.frameLocator('#view-build iframe').locator('#t').textContent() === 'neu', 'neue fassung');
+await p.click('#bs-undo'); await p.waitForTimeout(700);
+ok(await p.frameLocator('#view-build iframe').locator('#t').textContent() === 'läuft', 'vorige fassung');
+// Vorlagen und Design-Systeme führen in die Bau-Seite
+await p.evaluate(() => window.app.showView('templates'));
+await p.click('#view-templates .bk-card button >> nth=0');
+ok((await p.inputValue('#bs-wish')).includes('Dashboard'), 'vorlage übernommen');
+await p.evaluate(() => window.app.showView('systems')); await p.waitForTimeout(400);
+if (process.env.SHOT2) await p.screenshot({ path: process.env.SHOT2 });
+await p.fill('#sy-q', 'contrast'); await p.click('[aria-label="Mit DkZ contrast bauen"]');
+ok(await p.inputValue('#bs-style') === 'dkz:contrast', 'stil übernommen');
+// frisch geladen: Stil wählen, bevor die Bau-Seite je offen war
+await p.reload(); await p.waitForTimeout(300);
+await p.evaluate(() => window.app.showView('systems')); await p.waitForTimeout(400);
+await p.click('[aria-label="Mit DkZ light bauen"]'); await p.waitForTimeout(400);
+ok(await p.inputValue('#bs-style') === 'dkz:light', 'stil auch beim ersten öffnen');
 ok(!errs.length, 'keine pageerror ' + errs.join('|'));
 if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT, fullPage: true });
 await b.close(); console.log(`PASS=${pass} FAIL=${fail}`); process.exit(fail ? 1 : 0);

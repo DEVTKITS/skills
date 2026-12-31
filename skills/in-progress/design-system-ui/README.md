@@ -107,9 +107,15 @@ curl -X POST http://localhost:8000/api/workflow/execute \
   -H 'Content-Type: application/json' -d @examples/text-classifier.json
 ```
 
+## Zugriff
+
+Der Server ist nur auf diesem Rechner erreichbar. Für Handy oder Fernseher im WLAN:
+`HOST=0.0.0.0 ./start.sh` und die IP-Adresse aufrufen; eigene Namen mit `DKZ_HOSTS=name` freigeben.
+Es gibt noch **keine Anmeldung**: Im WLAN kann dann jeder die App bedienen. Fremde Websites werden abgewiesen.
+
 ## Video nachbauen
 
-Menü → **🎬 Video nachbauen**: YouTube-Link (braucht `pip install yt-dlp`) oder eingefügte Abschrift,
+Menü → **🎬 Video nachbauen**: YouTube-Link (braucht `./setup.sh`) oder eingefügte Abschrift,
 dazu dein Wunsch und ein Stil → prüfbare Bauanleitung → mit einem Modell eine HTML-Seite in
 abgeschotteter Vorschau. Standbilder aus dem Video werden noch nicht ausgewertet.
 
