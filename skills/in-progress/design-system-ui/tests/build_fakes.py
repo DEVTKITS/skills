@@ -60,6 +60,13 @@ assert s["colors"] == {"Violett": "#7132f5"} and s["description"] == "Klar und h
 
 
 class Model(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b'{"data":[{"id":"klein"},{"id":"gross"}]}'
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
         Model.seen = json.dumps(json.loads(self.rfile.read(int(self.headers["Content-Length"]))), ensure_ascii=False)
         body = json.dumps({"choices": [{"message": {"content": "Hier:\n```html\n<!DOCTYPE html><div>ok</div>\n```"}}]}).encode()
@@ -76,6 +83,11 @@ srv = HTTPServer(("127.0.0.1", 0), Model)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 os.environ["BUILD_BASE_URL"] = f"http://127.0.0.1:{srv.server_port}/v1"
 os.environ["no_proxy"] = os.environ["NO_PROXY"] = "127.0.0.1,localhost"
+os.environ["BUILD_AUTODETECT"] = "0"
+ids = [m["id"] for m in buildapi.models({})["models"]]
+assert [i.split("|")[1] for i in ids] == ["klein", "gross"], ids
+assert buildapi.run({"payload": {"prompt": "x", "model": ids[1]}})["model"] == "gross"
+assert buildapi.run({"payload": {"prompt": "x", "model": "http://boese.example/v1|m"}})[0] == 503
 out = buildapi.run({"payload": {"prompt": "bau"}})
 assert out["ok"] and out["html"] == "<!DOCTYPE html><div>ok</div>", out
 out = buildapi.run({"payload": {"prompt": "bau", "html": "<p>alt</p>", "change": "Knopf rot"}})

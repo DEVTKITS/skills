@@ -48,6 +48,9 @@ STATIC_FILES = {
     "artifacts.js", "systems.js",
     "buildstudio.js", "buildstudio.css", "glfx.js",
 }
+# Windows liest Dateitypen aus der Registry, dort steht .js oft falsch
+for _ext, _type in ((".js", "text/javascript"), (".css", "text/css"), (".svg", "image/svg+xml")):
+    mimetypes.add_type(_type, _ext)
 MEDIA_DIR = ROOT / "data" / "media"
 MEDIA_NAME = __import__("re").compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(mp4|webm|svg|png|mp3)$")
 

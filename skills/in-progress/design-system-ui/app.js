@@ -833,7 +833,7 @@ DesignSystemApp.prototype.appendChat = function (role, content) {
 // Hamburger-Menü & Oberflächen-Routing
 // ══════════════════════════════════════════════════════════════════════
 const VIEW_NAMES = {
-    builder: 'Workflow Builder', chat: 'Chat & Canvas', studio: 'Content Studio', svg: 'SVG Studio', build: 'Video nachbauen', templates: 'Vorlagen', systems: 'Design-Systeme',
+    builder: 'Workflow Builder', chat: 'Chat & Canvas', studio: 'Content Studio', svg: 'SVG Studio', build: 'Seite bauen', templates: 'Vorlagen', systems: 'Design-Systeme',
     settings: 'Einstellungen', skills: 'Skill Builder',
     providers: 'Provider & APIs', stock: 'Stock Medien', github: 'GitHub & Skills',
     agents: 'Agenten & Sichtbarkeit', debug: 'Debug & Stresstest', docs: 'Docs'

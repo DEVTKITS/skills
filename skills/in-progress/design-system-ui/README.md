@@ -107,17 +107,22 @@ curl -X POST http://localhost:8000/api/workflow/execute \
   -H 'Content-Type: application/json' -d @examples/text-classifier.json
 ```
 
+## Lokal starten, ohne KI
+
+Windows: Doppelklick auf `start.bat`. macOS/Linux: `python3 start.py`. Mehr in [ANLEITUNG.txt](./ANLEITUNG.txt).
+„Sofort bauen (ohne KI)“ erzeugt fertige Seiten aus 8 Vorlagen; ein Modell ist freiwillig und frei wählbar.
+
 ## Zugriff
 
 Der Server ist nur auf diesem Rechner erreichbar. Für Handy oder Fernseher im WLAN:
 `HOST=0.0.0.0 ./start.sh` und die IP-Adresse aufrufen; eigene Namen mit `DKZ_HOSTS=name` freigeben.
 Es gibt noch **keine Anmeldung**: Im WLAN kann dann jeder die App bedienen. Fremde Websites werden abgewiesen.
 
-## Video nachbauen
+## Seite bauen
 
-Menü → **🎬 Video nachbauen**: YouTube-Link (braucht `./setup.sh`) oder eingefügte Abschrift,
-dazu dein Wunsch und ein Stil → prüfbare Bauanleitung → mit einem Modell eine HTML-Seite in
-abgeschotteter Vorschau. Standbilder aus dem Video werden noch nicht ausgewertet.
+Menü → **🎬 Seite bauen**: YouTube-Link (braucht `./setup.sh`) oder eingefügte Abschrift,
+dazu dein Wunsch und ein Stil → sofort eine Seite aus einer Vorlage, oder mit einem Modell frei
+gebaut. Beides läuft in abgeschotteter Vorschau. Standbilder aus dem Video werden noch nicht ausgewertet.
 
 ```bash
 ./fetch-designs.sh                                        # 134 Stile (awesome-design-md, MIT) nach data/designs/

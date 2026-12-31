@@ -6,8 +6,11 @@ Routen:
   POST /api/build/prompt   {title, transcript, chapters, wish, style} -> {prompt}
   POST /api/build/run      {prompt, html?, change?} -> {html} (mit change: nachbessern; braucht ein OpenAI-kompatibles Modell)
 
-Modell: BUILD_BASE_URL (z. B. Strata http://127.0.0.1:8080/v1) + BUILD_MODEL,
-sonst das lokale Ollama (OLLAMA_URL). Ohne Modell: ehrlich „— ausstehend —".
+  POST /api/build/instant  {template?, wish, style, title?, chapters?} -> {html} ganz ohne Modell
+  GET  /api/build/models   erreichbare Modelle
+
+Modell: BUILD_BASE_URL + BUILD_MODEL, dazu automatisch Ollama, Strata/llama.cpp und LM Studio
+auf den üblichen lokalen Ports (BUILD_AUTODETECT=0 schaltet das ab).
 """
 from __future__ import annotations
 
@@ -21,8 +24,11 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlparse
 
+import pagekit
 import svgkit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -230,19 +236,64 @@ def prompt(ctx):
 
 
 # ── Bauen ────────────────────────────────────────────────────────────────
-def _endpoint() -> tuple[str, str] | None:
-    base = os.environ.get("BUILD_BASE_URL", "").rstrip("/")
-    model = os.environ.get("BUILD_MODEL", "")
-    if base:
-        return base, model or "default"
-    ollama = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/")
+LOCAL = (("Ollama", "http://127.0.0.1:11434/v1"), ("Strata / llama.cpp", "http://127.0.0.1:8080/v1"),
+         ("LM Studio", "http://127.0.0.1:1234/v1"))
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))    # Lokales nie über einen Proxy
+
+
+def _headers(base: str) -> dict:
+    own = os.environ.get("BUILD_BASE_URL", "").rstrip("/")      # Schlüssel nur an die eigene Adresse
+    key = os.environ.get("BUILD_API_KEY") if base == own else None
+    return {"Content-Type": "application/json", **({"Authorization": "Bearer " + key} if key else {})}
+
+
+def _open(req, timeout: float):
+    host = urlparse(req.full_url).hostname or ""
+    return (_DIRECT.open if host in ("127.0.0.1", "localhost", "::1") else urllib.request.urlopen)(req, timeout=timeout)
+
+
+def _probe(entry: tuple[str, str]) -> list[dict]:
+    name, base = entry
     try:
-        with urllib.request.urlopen(ollama + "/api/tags", timeout=1.0) as r:
-            names = [m.get("name") for m in json.loads(r.read(200_000)).get("models", [])]
-    except (urllib.error.URLError, OSError, ValueError):
-        return None
-    name = model or os.environ.get("GEMMA_MODEL", "") or (names[0] if names else "")
-    return (ollama + "/v1", name) if name else None
+        with _open(urllib.request.Request(base + "/models", headers=_headers(base)), 1.5) as r:
+            found = [str(m["id"]) for m in json.loads(r.read(500_000))["data"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        found = []
+    return [{"id": f"{base}|{m}", "name": f"{m} · {name}", "base": base, "model": m} for m in found[:60]]
+
+
+def _targets() -> list[dict]:
+    """Erreichbare OpenAI-kompatible Modelle: eigene Adresse zuerst, dann die üblichen lokalen."""
+    own, wish = os.environ.get("BUILD_BASE_URL", "").rstrip("/"), os.environ.get("BUILD_MODEL", "")
+    ollama = os.environ.get("OLLAMA_URL", "").rstrip("/")
+    sources = [("eigene Adresse", own)] if own else []
+    if ollama:
+        sources.append(("Ollama", ollama + "/v1"))
+    if os.environ.get("BUILD_AUTODETECT", "1") != "0":
+        sources += [x for x in LOCAL if x[1] != own and not (ollama and x[0] == "Ollama")]
+    if not sources:
+        return []
+    with ThreadPoolExecutor(len(sources)) as pool:
+        out = [t for group in pool.map(_probe, sources) for t in group]
+    if own and not any(t["base"] == own and (not wish or t["model"] == wish) for t in out):
+        name = wish or "default"      # Server ohne Modell-Liste
+        out.insert(0, {"id": f"{own}|{name}", "name": f"{name} · eigene Adresse", "base": own, "model": name})
+    out.sort(key=lambda t: t["model"] != wish)
+    return out
+
+
+def models(ctx):
+    return {"ok": True, "models": [{"id": t["id"], "name": t["name"]} for t in _targets()]}
+
+
+def instant(ctx):
+    """Sofort bauen: Vorlage + Inhalt + Stil, ganz ohne Modell."""
+    data = ctx.get("payload") or {}
+    wanted = _clean(data.get("style"), 120)
+    style = next((s for s in _styles() if s["id"] == wanted), None) or {}
+    chapters = data.get("chapters") if isinstance(data.get("chapters"), list) else []
+    return {"ok": True, **pagekit.build(_clean(data.get("template"), 40), _clean(data.get("wish"), 8000),
+                                        style.get("colors"), _clean(data.get("title"), 300), chapters[:40])}
 
 
 def extract_html(answer: str) -> str:
@@ -263,19 +314,17 @@ def run(ctx):
                  + "\n\nÄndere nur das und gib die vollständige HTML-Datei aus.")
     if len(text) > MAX_PROMPT:      # nie still kürzen
         return 413, {"ok": False, "error": "Auftrag zu lang", "field": "prompt"}
-    target = _endpoint()
+    found, wanted = _targets(), str(data.get("model") or "")
+    # nur selbst gefundene Ziele, nie eine Adresse aus der Anfrage
+    target = next((t for t in found if t["id"] == wanted), None) if wanted else (found or [None])[0]
     if not target:
-        return _pending("Modell", "Strata oder Ollama starten, z. B. "
-                        "BUILD_BASE_URL=http://127.0.0.1:8080/v1 ./start.sh")
-    base, model = target
-    headers = {"Content-Type": "application/json"}
-    if os.environ.get("BUILD_API_KEY"):
-        headers["Authorization"] = "Bearer " + os.environ["BUILD_API_KEY"]
-    req = urllib.request.Request(base + "/chat/completions", headers=headers, data=json.dumps(
+        return _pending("Modell", "Kein KI-Modell erreichbar. „Sofort bauen (ohne KI)“ geht immer.")
+    base, model = target["base"], target["model"]
+    req = urllib.request.Request(base + "/chat/completions", headers=_headers(base), data=json.dumps(
         {"model": model, "stream": False,
          "messages": [{"role": "user", "content": text}]}).encode())
     try:
-        with urllib.request.urlopen(req, timeout=float(os.environ.get("BUILD_TIMEOUT", "600"))) as r:
+        with _open(req, float(os.environ.get("BUILD_TIMEOUT", "600"))) as r:
             choice = json.loads(r.read(4_000_000))["choices"][0]
             answer = choice["message"]["content"]
     except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
@@ -291,6 +340,8 @@ ROUTES = {
     "POST /api/build/video": video,
     "POST /api/build/prompt": prompt,
     "POST /api/build/run": run,
+    "GET /api/build/models": models,
+    "POST /api/build/instant": instant,
 }
 
 

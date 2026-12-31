@@ -25,3 +25,4 @@
 .bk-card h3{margin:0;font-size:var(--font-size-md,1rem);overflow-wrap:anywhere}
 .bk-card p{font-size:var(--font-size-sm);color:var(--text);margin:var(--space-sm) 0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .bk .bk-card button{margin:auto 0 0}
+#bs-ai{margin-top:var(--space-md)}#bs-ai summary{cursor:pointer;padding:var(--space-sm) 0}
